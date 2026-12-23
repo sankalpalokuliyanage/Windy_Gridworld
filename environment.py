@@ -1,4 +1,5 @@
-"""Classical Windy Gridworld with deterministic upward wind."""
+"""Windy Gridworld with optional gusts, diagonal actions and stay."""
+from random import Random
 
 Position = tuple[int, int]
 
@@ -13,13 +14,26 @@ class WindyGridworld:
     MOVES = ((-1, 0), (1, 0), (0, -1), (0, 1))
     num_actions = len(MOVES)
 
-    def __init__(self):
+    MODES = ("Calm", "Classic", "Gusts")
+    EXTRA = ((-1, -1), (-1, 1), (1, -1), (1, 1), (0, 0))
+    SYMBOLS = "↑↓←→↖↗↙↘·"
+
+    def __init__(self, mode="Classic", actions=4, seed=None):
+        if mode not in self.MODES or actions not in (4, 8, 9):
+            raise ValueError("Choose Calm, Classic or Gusts and 4, 8 or 9 actions")
+        self.mode = mode
+        self.rng = Random(seed)
+        self.MOVES = (self.MOVES + self.EXTRA)[:actions]
+        self.num_actions = actions
+        if mode == "Calm":
+            self.wind = (0,) * self.cols
         self.reset()
 
     def reset(self) -> Position:
         self.state = self.start
         self.steps = 0
         self.total_reward = 0
+        self.last_wind = 0
         return self.state
 
     @property
@@ -33,19 +47,20 @@ class WindyGridworld:
         if type(action) is not int or not 0 <= action < self.num_actions:
             raise ValueError("Choose UP, DOWN, LEFT or RIGHT (0 to 3).")
 
-        row, col = self.state
-        dr, dc = self.MOVES[action]
-        # Wind comes from the column we leave, even on a horizontal move.
-        next_row = row + dr - self.wind[col]
-        next_col = col + dc
-        self.state = (
-            max(0, min(self.rows - 1, next_row)),
-            max(0, min(self.cols - 1, next_col)),
-        )
+        self.last_wind = self.wind[self.state[1]]
+        if self.mode == "Gusts" and self.last_wind:
+            self.last_wind += self.rng.choice((-1, 0, 1))
+        self.state = self.destination(self.state, action, self.last_wind)
         self.steps += 1
         reward = -1
         self.total_reward += reward
         return self.state, reward, self.done
+
+    def destination(self, state, action, strength):
+        row, col = state
+        dr, dc = self.MOVES[action]
+        return (max(0, min(self.rows - 1, row + dr - strength)),
+                max(0, min(self.cols - 1, col + dc)))
 
     def render(self) -> str:
         marks = {self.start: "S", self.goal: "G"}
